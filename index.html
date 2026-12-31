@@ -88,11 +88,11 @@
 <h2 id="tsig">Assinatura do(a) aluno(a)</h2>
 <canvas id="sig" width="640" height="150" aria-label="Área para assinar"></canvas>
 <button type="button" id="limpar" class="secondary">Limpar assinatura</button>
-<button class="primary" id="enviar" type="submit">Gerar e enviar pelo WhatsApp</button>
+<button class="primary" id="enviar" type="submit">Enviar pelo WhatsApp</button>
 <p id="msg" role="status" aria-live="polite"></p>
 <a id="zap" class="primary baixar-original" target="_blank" rel="noopener" hidden>Abrir conversa no WhatsApp</a>
 <button type="button" id="baixar" class="secondary" hidden>Baixar o PDF</button>
-<button type="button" id="compartilhar" class="primary" hidden>Compartilhar PDF com anexo</button>
+<button type="button" id="compartilhar" class="primary" hidden>Enviar também o PDF assinado</button>
 <a class="secondary baixar-original" href="termo-original.pdf" download="termo-original.pdf">Baixar o termo original (PDF)</a>
 </form>
 </main>
@@ -244,9 +244,6 @@
       if (val("cpfr") && !cpfValido(val("cpfr"))) return { ok: false, msg: "CPF do responsável inválido.", el: $("#cpfr") };
     }
     if (!assinou) return { ok: false, msg: "Assine no quadro antes de enviar.", el: sig };
-    if (!window.jspdf || typeof window.jspdf.jsPDF !== "function") {
-      return { ok: false, msg: "Gerador de PDF não carregou. Verifique a internet e recarregue." };
-    }
     return { ok: true };
   }
 
@@ -316,6 +313,43 @@
     return doc;
   }
 
+  function montarTexto() {
+    var l = ["*TERMO DE RESPONSABILIDADE - AULAS DE SKATE*"];
+    function campo(rotulo, v) { if (v) l.push(rotulo + ": " + v); }
+    function titulo(t) { l.push("", "*" + t + "*"); }
+    titulo("Aluno(a)");
+    campo("Nome", val("aluno"));
+    campo("Nascimento", dataBR(val("nasc")));
+    campo("Telefone", val("tel"));
+    campo("Tipo sanguíneo", val("sangue"));
+    campo("RG", val("rg"));
+    campo("CPF", val("cpf"));
+    campo("Restrições médicas", val("restricoes"));
+    titulo("Contato de emergência");
+    campo("Nome", val("emerg-nome"));
+    campo("Telefone", val("emerg-tel"));
+    campo("Parentesco", val("emerg-parentesco"));
+    if (menor) {
+      titulo("Responsável legal");
+      campo("Nome", val("resp"));
+      campo("RG", val("resp-rg"));
+      campo("CPF", val("cpfr"));
+      campo("Telefone", val("resp-tel"));
+      campo("E-mail", val("resp-email"));
+      l.push("Autorizo a participação do(a) menor nas aulas.");
+    }
+    var aulas = [["Aulas", "aulas"], ["Período", "periodo"], ["Dias e horários", "dias"], ["Local", "local"]];
+    if (aulas.some(function (a) { return val(a[1]); })) {
+      titulo("Aulas");
+      aulas.forEach(function (a) { campo(a[0], val(a[1])); });
+    }
+    var img = form.querySelector('input[name="img"]:checked');
+    titulo("Uso de imagem: " + (img ? img.value : "-"));
+    l.push("", "Li e concordo com o termo de responsabilidade e as regras de reposição e cancelamento.");
+    l.push("Enviado em " + new Date().toLocaleString("pt-BR"));
+    return l.join("\n");
+  }
+
   function linkWhatsApp() {
     return "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(textoMsg || "");
   }
@@ -341,14 +375,6 @@
     if (zap) { zap.href = linkWhatsApp(); zap.hidden = false; }
     if ($("#baixar")) $("#baixar").hidden = false;
     if ($("#compartilhar") && typeof navigator.share === "function") $("#compartilhar").hidden = false;
-  }
-
-  function setEnviando(ativo) {
-    enviando = !!ativo;
-    if (btnEnviar) {
-      btnEnviar.disabled = enviando;
-      btnEnviar.textContent = enviando ? "Gerando e enviando…" : "Gerar e enviar pelo WhatsApp";
-    }
   }
 
   function criarArquivo(blob, name) {
@@ -393,9 +419,8 @@
     return false;
   }
 
-  form.addEventListener("submit", async function (e) {
+  form.addEventListener("submit", function (e) {
     e.preventDefault();
-    if (enviando) return;
     mostrarMsg("");
 
     var check = validar();
@@ -407,24 +432,25 @@
       return;
     }
 
-    setEnviando(true);
+    textoMsg = montarTexto();
+    pdf = null; arquivo = null;
+    $("#baixar").hidden = $("#compartilhar").hidden = true;
+
     try {
       pdf = gerarPDF();
-      var slug = val("aluno").replace(/[^a-zA-Z0-9_-]+/g, "-") || "aluno";
+      var slug = val("aluno").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-") || "aluno";
       nomeArquivo = "termo-" + slug + ".pdf";
-      var blob = pdf.output("blob");
-      if (!blob || blob.size < 50) throw new Error("PDF inválido");
-      arquivo = criarArquivo(blob, nomeArquivo);
-      textoMsg = "Olá, Mateus! Segue o termo preenchido de " + (val("aluno") || "aluno(a)") + ".";
-      mostrarAcoes();
-      mostrarMsg("Abrindo compartilhamento… Escolha WhatsApp e o contato.", "ok");
-      await compartilharPDF();
+      arquivo = criarArquivo(pdf.output("blob"), nomeArquivo);
     } catch (erro) {
-      console.error(erro);
-      mostrarMsg("Erro ao gerar o PDF. Recarregue a página e tente de novo.", "erro");
-    } finally {
-      setEnviando(false);
+      console.warn("PDF não gerado:", erro);
     }
+
+    var zap = $("#zap");
+    zap.href = linkWhatsApp();
+    zap.hidden = false;
+    if (arquivo) mostrarAcoes();
+    mostrarMsg("Toque em enviar no WhatsApp para concluir.", "ok");
+    window.location.href = linkWhatsApp();
   });
 
   if ($("#baixar")) $("#baixar").onclick = function () { baixarPDF(); };
