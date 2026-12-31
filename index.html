@@ -82,9 +82,9 @@
 <h2 id="tsig">Assinatura do(a) aluno(a)</h2>
 <canvas id="sig" width="640" height="150" aria-label="Área para assinar"></canvas>
 <button type="button" id="limpar" class="secondary">Limpar assinatura</button>
-<button class="primary">Enviar</button>
+<button class="primary" id="enviar" type="submit">Enviar termo pelo celular</button>
 <p id="msg" role="status"></p>
-<a id="zap" class="primary baixar-original" target="_blank" rel="noopener" hidden>Abrir o WhatsApp</a>
+<a id="zap" class="primary baixar-original" target="_blank" rel="noopener" hidden>Abrir conversa no WhatsApp</a>
 <button type="button" id="baixar" class="secondary" hidden>Baixar o PDF</button>
 <a class="secondary baixar-original" href="termo-original.pdf" download="termo-original.pdf">Baixar o termo original (PDF)</a>
 </form>
@@ -198,29 +198,52 @@ form.addEventListener("submit", async e => {
   enviar();
 });
 
-// Celular: compartilha o PDF já anexado. Sem suporte: baixa o PDF e abre a conversa.
+// Compartilhamento do PDF: em celulares compatíveis, abre o menu nativo
+// para o usuário escolher WhatsApp. O navegador não permite selecionar
+// automaticamente um aplicativo ou enviar sem confirmação do usuário.
 async function enviar() {
   const msg = $("#msg");
-  const dados = { files: [arquivo], title: nome, text: `Termo de ${$("#aluno").value} para Mateus Macedo (+551999767-6683)` };
-  if (navigator.canShare && navigator.canShare(dados)) {
-    $("#zap").hidden = false;
-    msg.textContent = "";
+  const texto = `Olá, Mateus! Segue o termo preenchido de ${$("#aluno").value}.`;
+  const dados = {
+    files: [arquivo],
+    title: nome,
+    text: texto
+  };
+
+  $("#zap").hidden = false;
+  $("#baixar").hidden = false;
+
+  // Compartilhamento de arquivos exige HTTPS (ou localhost) e suporte do aparelho.
+  const podeCompartilharArquivo =
+    !!navigator.share &&
+    !!navigator.canShare &&
+    navigator.canShare({ files: [arquivo] });
+
+  if (podeCompartilharArquivo) {
+    msg.textContent = "Selecione WhatsApp no menu de compartilhamento e escolha o contato Mateus.";
     try {
       await navigator.share(dados);
+      msg.textContent = "Menu de compartilhamento aberto. Confirme o envio no WhatsApp.";
     } catch (erro) {
-      msg.textContent = "O envio não foi concluído. Toque em “Enviar o PDF pelo WhatsApp” para tentar de novo.";
+      if (erro && erro.name === "AbortError") {
+        msg.textContent = "Compartilhamento cancelado. Você pode tentar novamente ou baixar o PDF.";
+      } else {
+        msg.textContent = "Não foi possível compartilhar automaticamente. Baixe o PDF e anexe-o na conversa do WhatsApp.";
+      }
     }
     return;
   }
+
+  // Alternativa para navegadores sem compartilhamento de arquivos.
   pdf.save(nome);
-  $("#zap").hidden = false;
-  msg.textContent = "PDF baixado. Na conversa, toque em anexar, escolha Documento, selecione o PDF e envie.";
-  window.open($("#zap").href, "_blank", "noopener");
+  msg.textContent = "PDF baixado. Abra o WhatsApp, toque no clipe ou +, escolha Documento e selecione o PDF baixado.";
 }
 
 $("#zap").onclick = e => {
-  if (navigator.canShare && navigator.canShare({ files: [arquivo] })) { e.preventDefault(); enviar(); }
+  // Esse link abre somente a conversa; não consegue anexar o PDF automaticamente.
+  // O PDF permanece disponível no botão "Baixar o PDF".
 };
+
 $("#baixar").onclick = () => pdf.save(nome);
 </script>
 </body>
