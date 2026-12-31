@@ -5,20 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Termo de responsabilidade | Aulas de skate</title>
 <link rel="stylesheet" href="style-termo.css">
-
 </head>
 <body>
 <main class="main">
 <header class="topbar"><div><p class="eyebrow">ESCOLA DE SKATE</p><h1>Termo de responsabilidade</h1><p class="muted">Autorização para aulas com o instrutor Mateus Macedo</p></div></header>
-<form id="form" class="panel">
+<form id="form" class="panel" novalidate>
 <div id="doc">
 <h2>Dados do(a) aluno(a)</h2>
-<label class="f">Nome completo<input id="aluno" required></label>
+<label class="f">Nome completo<input id="aluno" required autocomplete="name"></label>
 <label class="f">Data de nascimento<input id="nasc" type="date" required></label>
-<label class="f">Telefone<input type="tel" required></label>
-<label class="f">Tipo sanguíneo (opcional)<input></label>
+<label class="f">Telefone<input id="tel" type="tel" required autocomplete="tel"></label>
+<label class="f">Tipo sanguíneo (opcional)<input id="sangue"></label>
 <label class="f">RG<input id="rg"></label>
-<label class="f">CPF<input id="cpf" inputmode="numeric"></label>
+<label class="f">CPF<input id="cpf" inputmode="numeric" autocomplete="off"></label>
 
 <h2>Termo de responsabilidade</h2>
 <p>Declaro estar ciente de que a prática de skate é uma atividade esportiva que envolve riscos inerentes, incluindo quedas, colisões e possíveis lesões, ainda que todas as atividades sejam realizadas com orientação e supervisão do instrutor Mateus Macedo.</p>
@@ -39,21 +38,21 @@
 </ul>
 
 <h2>Restrições médicas e observações</h2>
-<label class="f">Descreva ou escreva "nenhuma"<textarea rows="4" required></textarea></label>
+<label class="f">Descreva ou escreva "nenhuma"<textarea id="restricoes" rows="4" required></textarea></label>
 
 <h2>Contato de emergência</h2>
-<label class="f">Nome<input required></label>
-<label class="f">Telefone<input type="tel" required></label>
-<label class="f">Grau de parentesco<input required></label>
+<label class="f">Nome<input id="emerg-nome" required></label>
+<label class="f">Telefone<input id="emerg-tel" type="tel" required></label>
+<label class="f">Grau de parentesco<input id="emerg-parentesco" required></label>
 
 <section id="menor" hidden>
 <h2>Para menores de idade (opcional)</h2>
 <p>Como responsável legal, autorizo a participação do(a) menor acima nas aulas de skate ministradas por Mateus Macedo. Declaro estar ciente de todas as condições descritas neste termo e assumo total responsabilidade pela participação do(a) menor nas atividades.</p>
 <label class="f">Nome completo do responsável<input id="resp" data-menor></label>
-<label class="f">RG do responsável<input data-menor></label>
+<label class="f">RG do responsável<input id="resp-rg" data-menor></label>
 <label class="f">CPF do responsável<input id="cpfr" data-menor inputmode="numeric"></label>
-<label class="f">Telefone do responsável<input type="tel" data-menor></label>
-<label class="f">E-mail do responsável<input type="email" data-menor></label>
+<label class="f">Telefone do responsável<input id="resp-tel" type="tel" data-menor></label>
+<label class="f">E-mail do responsável<input id="resp-email" type="email" data-menor></label>
 </section>
 
 <h2>Autorização de uso de imagem</h2>
@@ -62,10 +61,10 @@
 <label class="radio"><input type="radio" name="img" value="NÃO AUTORIZO"> Não autorizo o uso de imagem</label>
 
 <h2>Informações das aulas</h2>
-<label class="f">Quantidade de aulas contratadas<input name="aulas"></label>
-<label class="f">Período / validade do pacote<input name="periodo"></label>
-<label class="f">Dias e horários<input name="dias"></label>
-<label class="f">Local<input name="local"></label>
+<label class="f">Quantidade de aulas contratadas<input id="aulas" name="aulas"></label>
+<label class="f">Período / validade do pacote<input id="periodo" name="periodo"></label>
+<label class="f">Dias e horários<input id="dias" name="dias"></label>
+<label class="f">Local<input id="local" name="local"></label>
 
 <h2>Reposição e cancelamento</h2>
 <ul>
@@ -82,186 +81,455 @@
 <h2 id="tsig">Assinatura do(a) aluno(a)</h2>
 <canvas id="sig" width="640" height="150" aria-label="Área para assinar"></canvas>
 <button type="button" id="limpar" class="secondary">Limpar assinatura</button>
-<button class="primary" id="enviar" type="submit">Enviar PDF pelo WhatsApp</button>
-<p id="msg" role="status"></p>
-<a id="zap" class="primary baixar-original" target="_blank" rel="noopener" hidden>Abrir conversa no WhatsApp</a>
+<button class="primary" id="enviar" type="submit">Gerar e enviar pelo WhatsApp</button>
+<p id="msg" role="status" aria-live="polite"></p>
+<a id="zap" class="primary baixar-original" target="_blank" rel="noopener" hidden>Abrir conversa no WhatsApp (dados preenchidos)</a>
 <button type="button" id="baixar" class="secondary" hidden>Baixar o PDF</button>
+<button type="button" id="compartilhar" class="primary" hidden>Compartilhar PDF com anexo</button>
 <a class="secondary baixar-original" href="termo-original.pdf" download="termo-original.pdf">Baixar o termo original (PDF)</a>
 </form>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
-// Opcional: imagem da sua assinatura, na mesma pasta
-const assinaturaInstrutor = new Image();
-assinaturaInstrutor.src = "assinatura-mateus.png";
-const WHATSAPP = "5519997676683";
-const $ = s => document.querySelector(s);
-const form = $("#form"), sig = $("#sig"), ctx = sig.getContext("2d");
-let menor = false, assinou = false, desenhando = false, pdf, nome, arquivo;
+(function () {
+  "use strict";
 
-// Dados das aulas podem vir no link: ?aulas=8&dias=Sábado+10h
-new URLSearchParams(location.search).forEach((v, k) => {
-  const c = form.querySelector(`input:not([type=radio])[name="${CSS.escape(k)}"]`);
-  if (c) { c.value = v; c.readOnly = true; }
-});
-
-$("#nasc").addEventListener("change", e => {
-  const limite = new Date(); limite.setFullYear(limite.getFullYear() - 18);
-  menor = new Date(e.target.value + "T00:00") > limite;
-  $("#menor").hidden = !menor;
-  $("#tsig").textContent = menor ? "Assinatura do responsável ou do(a) aluno(a)" : "Assinatura do(a) aluno(a)";
-  limpar();
-});
-
-function ponto(e) {
-  const r = sig.getBoundingClientRect();
-  return [(e.clientX - r.left) * sig.width / r.width, (e.clientY - r.top) * sig.height / r.height];
-}
-sig.onpointerdown = e => { desenhando = true; sig.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...ponto(e)); };
-sig.onpointermove = e => { if (!desenhando) return; ctx.lineWidth = 2.5; ctx.lineCap = "round"; ctx.lineTo(...ponto(e)); ctx.stroke(); assinou = true; };
-sig.onpointerup = sig.onpointercancel = () => desenhando = false;
-function limpar() { ctx.clearRect(0, 0, sig.width, sig.height); assinou = false; }
-$("#limpar").onclick = limpar;
-
-function cpfValido(v) {
-  const d = v.replace(/\D/g, "");
-  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
-  return [9, 10].every(n => {
-    let s = 0;
-    for (let i = 0; i < n; i++) s += d[i] * (n + 1 - i);
-    return (s * 10) % 11 % 10 == d[n];
-  });
-}
-
-function gerarPDF() {
-  const doc = new jspdf.jsPDF();
-  let y = 18;
-  const escreve = (t, tam = 10, negrito = false) => {
-    doc.setFont("helvetica", negrito ? "bold" : "normal"); doc.setFontSize(tam);
-    doc.splitTextToSize(t, 180).forEach(l => {
-      if (y > 282) { doc.addPage(); y = 18; }
-      doc.text(l, 15, y); y += tam * 0.5;
-    });
-    y += 1.5;
+  const assinaturaInstrutor = new Image();
+  assinaturaInstrutor.onerror = function () {
+    console.warn("Assinatura do instrutor não carregou (assinatura-mateus.png).");
   };
-  escreve("TERMO DE RESPONSABILIDADE E AUTORIZAÇÃO - AULAS DE SKATE", 13, true);
-  $("#doc").querySelectorAll("h2,p,li,label").forEach(el => {
-    if (el.closest("[hidden]") || (el.closest("#menor") && !$("#resp").value.trim())) return;
-    if (el.tagName === "H2") { y += 3; escreve(el.textContent, 11, true); }
-    else if (el.matches(".radio")) {
-      const r = el.querySelector("input");
-      escreve(`(${r.checked ? "X" : "  "}) ${r.value}`);
-    }
-    else if (el.matches(".f")) {
-      const c = el.querySelector("input,textarea");
-      let v = c.value || "-";
-      if (c.type === "date") v = v.split("-").reverse().join("/");
-      escreve(`${el.firstChild.textContent}: ${v}`);
-    }
-    else escreve((el.tagName === "LI" ? "- " : "") + el.textContent);
-  });
-  if (y > 220) { doc.addPage(); y = 18; }
-  y += 6;
-  escreve("Assinado em " + new Date().toLocaleString("pt-BR"));
-  doc.addImage(sig.toDataURL(), "PNG", 15, y, 80, 19); y += 21;
-  escreve("_________________________________\n" + (menor && $("#resp").value.trim() ? "Responsável legal: " + $("#resp").value : "Aluno(a): " + $("#aluno").value));
-  y += 14;
-  const img = assinaturaInstrutor;
-  if (img.complete && img.naturalWidth) {
-    const k = Math.min(80 / img.naturalWidth, 19 / img.naturalHeight);
-    doc.addImage(img, "PNG", 15, y + 16 - img.naturalHeight * k, img.naturalWidth * k, img.naturalHeight * k);
-  } else {
-    doc.setFont("times", "italic"); doc.setFontSize(22);
-    doc.text("Mateus Macedo", 18, y + 14);
-  }
-  y += 18;
-  escreve("_________________________________\nInstrutor: Mateus Macedo");
-  return doc;
-}
+  try { assinaturaInstrutor.src = "assinatura-mateus.png"; } catch (e) {}
 
-form.addEventListener("submit", e => {
-  e.preventDefault();
+  const WHATSAPP = "5519997676683";
+  const $ = function (s) { return document.querySelector(s); };
+  const form = $("#form");
+  const sig = $("#sig");
+  const ctx = sig ? sig.getContext("2d") : null;
+  const msgEl = $("#msg");
+  const btnEnviar = $("#enviar");
 
-  const msg = $("#msg");
-  const botao = $("#enviar");
-  msg.textContent = "";
+  let menor = false, assinou = false, desenhando = false;
+  let pdf = null, nome = "", arquivo = null, textoMsg = "", enviando = false;
 
-  // A validação HTML do formulário é mantida; esta parte valida campos adicionais.
-  const cpf = $(menor ? "#cpfr" : "#cpf");
-  if (!menor && (!cpf.value.trim() || !$("#rg").value.trim())) {
-    msg.textContent = "Preencha o RG e o CPF do(a) aluno(a).";
-    (!$("#rg").value.trim() ? $("#rg") : cpf).focus();
-    return;
+  function mostrarMsg(texto, tipo) {
+    if (!msgEl) return;
+    msgEl.textContent = texto || "";
+    msgEl.className = tipo ? "msg-" + tipo : "";
   }
-  if (cpf.value.trim() && !cpfValido(cpf.value)) {
-    cpf.focus();
-    msg.textContent = "CPF inválido. Confira os números.";
-    return;
+
+  function val(id) {
+    const el = document.getElementById(id);
+    return el ? String(el.value || "").trim() : "";
   }
-  if (!assinou) {
-    msg.textContent = "Assine no quadro antes de enviar.";
-    $("#sig").scrollIntoView({ behavior: "smooth", block: "center" });
-    return;
-  }
-  if (!window.jspdf) {
-    msg.textContent = "O gerador de PDF não carregou. Confira sua internet e recarregue a página.";
-    return;
+
+  function dataBR(iso) {
+    if (!iso) return "-";
+    const p = String(iso).split("-");
+    return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : iso;
   }
 
   try {
-    pdf = gerarPDF();
-    nome = "termo-" + $("#aluno").value.trim().replace(/[^a-zA-Z0-9_-]+/g, "-") + ".pdf";
-    const blob = pdf.output("blob");
-    arquivo = new File([blob], nome, { type: "application/pdf" });
+    new URLSearchParams(location.search).forEach(function (v, k) {
+      const c = form.querySelector('input:not([type=radio])[name="' + CSS.escape(k) + '"], #' + CSS.escape(k));
+      if (c) { c.value = v; c.readOnly = true; }
+    });
+  } catch (e) { console.warn(e); }
 
-    const texto = `Olá, Mateus! Segue o termo preenchido de ${$("#aluno").value}.`;
-    const linkWhatsApp = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`;
-    $("#zap").href = linkWhatsApp;
-    $("#zap").hidden = false;
-    $("#baixar").hidden = false;
-
-    // IMPORTANTE: navigator.share é chamado diretamente durante o evento
-    // de envio do formulário, preservando a autorização do toque do usuário.
-    if (typeof navigator.share === "function" &&
-        typeof navigator.canShare === "function" &&
-        navigator.canShare({ files: [arquivo] })) {
-      msg.textContent = "Abrindo o compartilhamento do celular… Escolha WhatsApp e envie o documento.";
-      navigator.share({
-        files: [arquivo],
-        title: nome,
-        text: texto
-      }).then(() => {
-        msg.textContent = "Compartilhamento concluído. Verifique a conversa no WhatsApp para confirmar o envio.";
-      }).catch(erro => {
-        if (erro && erro.name === "AbortError") {
-          msg.textContent = "Compartilhamento cancelado. Use Baixar o PDF e anexe o documento na conversa.";
-        } else {
-          msg.textContent = "O celular recusou o compartilhamento. Baixe o PDF e anexe-o manualmente no WhatsApp.";
-          console.error("Erro ao compartilhar PDF:", erro);
+  if ($("#nasc")) {
+    $("#nasc").addEventListener("change", function (e) {
+      try {
+        const limite = new Date();
+        limite.setFullYear(limite.getFullYear() - 18);
+        const nasc = e.target.value ? new Date(e.target.value + "T00:00") : null;
+        menor = !!(nasc && !isNaN(nasc.getTime()) && nasc > limite);
+        const sec = $("#menor");
+        if (sec) sec.hidden = !menor;
+        const tsig = $("#tsig");
+        if (tsig) {
+          tsig.textContent = menor
+            ? "Assinatura do responsável ou do(a) aluno(a)"
+            : "Assinatura do(a) aluno(a)";
         }
+        limpar();
+      } catch (err) {
+        console.error(err);
+        menor = false;
+      }
+    });
+  }
+
+  function ponto(e) {
+    const r = sig.getBoundingClientRect();
+    const src = (e.touches && e.touches[0]) || e;
+    const x = src.clientX != null ? src.clientX : 0;
+    const y = src.clientY != null ? src.clientY : 0;
+    return [(x - r.left) * sig.width / (r.width || 1), (y - r.top) * sig.height / (r.height || 1)];
+  }
+
+  function iniciarDesenho(e) {
+    try {
+      e.preventDefault();
+      desenhando = true;
+      if (e.pointerId != null) { try { sig.setPointerCapture(e.pointerId); } catch (_) {} }
+      if (!ctx) return;
+      ctx.beginPath();
+      ctx.moveTo.apply(ctx, ponto(e));
+    } catch (err) { console.warn(err); }
+  }
+
+  function desenhar(e) {
+    if (!desenhando || !ctx) return;
+    try {
+      e.preventDefault();
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineTo.apply(ctx, ponto(e));
+      ctx.stroke();
+      assinou = true;
+    } catch (err) { console.warn(err); }
+  }
+
+  function pararDesenho(e) {
+    desenhando = false;
+    if (e && e.pointerId != null) { try { sig.releasePointerCapture(e.pointerId); } catch (_) {} }
+  }
+
+  if (sig && ctx) {
+    sig.addEventListener("pointerdown", iniciarDesenho);
+    sig.addEventListener("pointermove", desenhar);
+    sig.addEventListener("pointerup", pararDesenho);
+    sig.addEventListener("pointercancel", pararDesenho);
+    sig.addEventListener("touchstart", iniciarDesenho, { passive: false });
+    sig.addEventListener("touchmove", desenhar, { passive: false });
+    sig.addEventListener("touchend", pararDesenho);
+    sig.addEventListener("touchcancel", pararDesenho);
+  }
+
+  function limpar() {
+    try {
+      if (ctx && sig) ctx.clearRect(0, 0, sig.width, sig.height);
+      assinou = false;
+    } catch (err) { console.warn(err); }
+  }
+  if ($("#limpar")) $("#limpar").onclick = limpar;
+
+  function cpfValido(v) {
+    try {
+      const d = String(v).replace(/\D/g, "");
+      if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+      return [9, 10].every(function (n) {
+        let s = 0;
+        for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i);
+        return (s * 10) % 11 % 10 === Number(d[n]);
       });
+    } catch (_) { return false; }
+  }
+
+  function validarFormulario() {
+    if (!val("aluno")) return { ok: false, msg: "Informe o nome completo do(a) aluno(a).", el: $("#aluno") };
+    if (!val("nasc")) return { ok: false, msg: "Informe a data de nascimento.", el: $("#nasc") };
+    const nascDate = new Date(val("nasc") + "T00:00");
+    if (isNaN(nascDate.getTime())) return { ok: false, msg: "Data de nascimento inválida.", el: $("#nasc") };
+    if (nascDate > new Date()) return { ok: false, msg: "Data de nascimento não pode ser no futuro.", el: $("#nasc") };
+    if (!val("tel")) return { ok: false, msg: "Informe o telefone do(a) aluno(a).", el: $("#tel") };
+    if (!val("restricoes")) return { ok: false, msg: "Informe as restrições médicas ou escreva \"nenhuma\".", el: $("#restricoes") };
+    if (!val("emerg-nome") || !val("emerg-tel") || !val("emerg-parentesco")) {
+      return {
+        ok: false,
+        msg: "Preencha o contato de emergência (nome, telefone e parentesco).",
+        el: !val("emerg-nome") ? $("#emerg-nome") : (!val("emerg-tel") ? $("#emerg-tel") : $("#emerg-parentesco"))
+      };
+    }
+    if (!form.querySelector('input[name="img"]:checked')) {
+      return { ok: false, msg: "Selecione se autoriza ou não o uso de imagem.", el: form.querySelector('input[name="img"]') };
+    }
+    if (!menor) {
+      if (!val("rg") || !val("cpf")) {
+        return { ok: false, msg: "Preencha o RG e o CPF do(a) aluno(a).", el: !val("rg") ? $("#rg") : $("#cpf") };
+      }
+      if (!cpfValido(val("cpf"))) return { ok: false, msg: "CPF do(a) aluno(a) inválido.", el: $("#cpf") };
+    } else {
+      if (!val("resp")) return { ok: false, msg: "Informe o nome do responsável legal.", el: $("#resp") };
+      if (val("cpfr") && !cpfValido(val("cpfr"))) return { ok: false, msg: "CPF do responsável inválido.", el: $("#cpfr") };
+      if (val("resp-email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val("resp-email"))) {
+        return { ok: false, msg: "E-mail do responsável inválido.", el: $("#resp-email") };
+      }
+    }
+    if (!assinou) return { ok: false, msg: "Assine no quadro antes de enviar.", el: sig };
+    if (!window.jspdf || typeof window.jspdf.jsPDF !== "function") {
+      return { ok: false, msg: "O gerador de PDF não carregou. Confira sua internet e recarregue a página." };
+    }
+    return { ok: true };
+  }
+
+  function montarMensagemPreenchida() {
+    try {
+      const img = (form.querySelector('input[name="img"]:checked') || {}).value || "-";
+      const linhas = [
+        "📋 *TERMO DE RESPONSABILIDADE — AULAS DE SKATE*",
+        "",
+        "*Aluno(a):* " + (val("aluno") || "-"),
+        "*Nascimento:* " + dataBR(val("nasc")),
+        "*Telefone:* " + (val("tel") || "-"),
+        "*Tipo sanguíneo:* " + (val("sangue") || "-"),
+        "*RG:* " + (val("rg") || "-"),
+        "*CPF:* " + (val("cpf") || "-"),
+        "*Restrições médicas:* " + (val("restricoes") || "nenhuma"),
+        "",
+        "*Emergência:* " + (val("emerg-nome") || "-"),
+        "*Tel. emergência:* " + (val("emerg-tel") || "-"),
+        "*Parentesco:* " + (val("emerg-parentesco") || "-")
+      ];
+      if (menor) {
+        linhas.push("", "*Responsável:* " + (val("resp") || "-"),
+          "*RG responsável:* " + (val("resp-rg") || "-"),
+          "*CPF responsável:* " + (val("cpfr") || "-"),
+          "*Tel. responsável:* " + (val("resp-tel") || "-"),
+          "*E-mail responsável:* " + (val("resp-email") || "-"));
+      }
+      linhas.push("",
+        "*Uso de imagem:* " + img,
+        "*Aulas:* " + (val("aulas") || "-"),
+        "*Período:* " + (val("periodo") || "-"),
+        "*Dias/horários:* " + (val("dias") || "-"),
+        "*Local:* " + (val("local") || "-"),
+        "",
+        "✅ Termo preenchido e assinado em " + new Date().toLocaleString("pt-BR") + ".",
+        "O PDF assinado segue em anexo (ou foi baixado no celular).");
+      return linhas.join("\n");
+    } catch (err) {
+      return "Olá, Mateus! Segue o termo preenchido de " + (val("aluno") || "aluno(a)") + ".";
+    }
+  }
+
+  function gerarPDF() {
+    if (!window.jspdf || typeof window.jspdf.jsPDF !== "function") throw new Error("jsPDF não disponível.");
+    if (!ctx || !sig) throw new Error("Área de assinatura indisponível.");
+
+    const doc = new window.jspdf.jsPDF();
+    let y = 18;
+    const escreve = function (t, tam, negrito) {
+      tam = tam || 10;
+      doc.setFont("helvetica", negrito ? "bold" : "normal");
+      doc.setFontSize(tam);
+      doc.splitTextToSize(String(t == null ? "" : t), 180).forEach(function (l) {
+        if (y > 282) { doc.addPage(); y = 18; }
+        doc.text(l, 15, y);
+        y += tam * 0.5;
+      });
+      y += 1.5;
+    };
+
+    escreve("TERMO DE RESPONSABILIDADE E AUTORIZAÇÃO - AULAS DE SKATE", 13, true);
+    const nos = $("#doc") ? $("#doc").querySelectorAll("h2,p,li,label") : [];
+    nos.forEach(function (el) {
+      try {
+        if (el.closest("[hidden]")) return;
+        if (el.closest("#menor") && !val("resp")) return;
+        if (el.tagName === "H2") { y += 3; escreve(el.textContent, 11, true); }
+        else if (el.matches(".radio")) {
+          const r = el.querySelector("input");
+          if (r) escreve("(" + (r.checked ? "X" : "  ") + ") " + r.value);
+        } else if (el.matches(".f")) {
+          const c = el.querySelector("input,textarea");
+          let v = c && c.value ? c.value : "-";
+          if (c && c.type === "date") v = dataBR(v);
+          const label = el.firstChild && el.firstChild.textContent ? el.firstChild.textContent : "";
+          escreve(label + ": " + v);
+        } else {
+          escreve((el.tagName === "LI" ? "- " : "") + (el.textContent || ""));
+        }
+      } catch (err) { console.warn(err); }
+    });
+
+    if (y > 220) { doc.addPage(); y = 18; }
+    y += 6;
+    escreve("Assinado em " + new Date().toLocaleString("pt-BR"));
+    try {
+      const dataUrl = sig.toDataURL("image/png");
+      if (dataUrl && dataUrl.length > 100) doc.addImage(dataUrl, "PNG", 15, y, 80, 19);
+    } catch (err) {
+      escreve("[Assinatura digital capturada]");
+    }
+    y += 21;
+    escreve("_________________________________\n" + (menor && val("resp") ? "Responsável legal: " + val("resp") : "Aluno(a): " + (val("aluno") || "-")));
+    y += 14;
+    try {
+      const img = assinaturaInstrutor;
+      if (img.complete && img.naturalWidth > 0) {
+        const k = Math.min(80 / img.naturalWidth, 19 / img.naturalHeight);
+        doc.addImage(img, "PNG", 15, y + 16 - img.naturalHeight * k, img.naturalWidth * k, img.naturalHeight * k);
+      } else {
+        doc.setFont("times", "italic");
+        doc.setFontSize(22);
+        doc.text("Mateus Macedo", 18, y + 14);
+      }
+    } catch (err) {
+      doc.setFont("times", "italic");
+      doc.setFontSize(22);
+      doc.text("Mateus Macedo", 18, y + 14);
+    }
+    y += 18;
+    escreve("_________________________________\nInstrutor: Mateus Macedo");
+    return doc;
+  }
+
+  function linkWhatsApp() {
+    try {
+      return "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(textoMsg || "");
+    } catch (err) {
+      return "https://wa.me/" + WHATSAPP;
+    }
+  }
+
+  function baixarPDF() {
+    if (!pdf || !nome) {
+      mostrarMsg("Gere o PDF primeiro.", "erro");
+      return false;
+    }
+    try {
+      pdf.save(nome);
+      return true;
+    } catch (err1) {
+      try {
+        if (!arquivo) throw new Error("Arquivo indisponível");
+        const url = URL.createObjectURL(arquivo);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = nome;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { try { URL.revokeObjectURL(url); } catch (_) {} }, 2000);
+        return true;
+      } catch (err2) {
+        mostrarMsg("Não foi possível baixar o PDF.", "erro");
+        return false;
+      }
+    }
+  }
+
+  function mostrarAcoes() {
+    const zap = $("#zap");
+    if (zap) { zap.href = linkWhatsApp(); zap.hidden = false; }
+    if ($("#baixar")) $("#baixar").hidden = false;
+    if ($("#compartilhar") && typeof navigator.share === "function") $("#compartilhar").hidden = false;
+  }
+
+  function setEnviando(ativo) {
+    enviando = !!ativo;
+    if (btnEnviar) {
+      btnEnviar.disabled = enviando;
+      btnEnviar.textContent = enviando ? "Gerando e enviando…" : "Gerar e enviar pelo WhatsApp";
+    }
+  }
+
+  async function compartilharPDF() {
+    if (!arquivo) {
+      mostrarMsg("Gere o PDF primeiro.", "erro");
+      return false;
+    }
+
+    if (typeof navigator.share === "function") {
+      let podeArquivo = true;
+      try {
+        if (typeof navigator.canShare === "function") {
+          podeArquivo = navigator.canShare({ files: [arquivo] });
+        }
+      } catch (err) { podeArquivo = true; }
+
+      if (podeArquivo) {
+        try {
+          await navigator.share({ files: [arquivo], title: nome || "termo.pdf", text: textoMsg || "" });
+          mostrarMsg("Enviado! Confira no WhatsApp se o PDF chegou.", "ok");
+          return true;
+        } catch (erro) {
+          if (erro && erro.name === "AbortError") {
+            mostrarMsg("Cancelado. Use «Abrir conversa no WhatsApp» — os dados já vão na mensagem.", "aviso");
+            return false;
+          }
+          console.warn(erro);
+        }
+      }
+
+      try {
+        await navigator.share({ title: nome || "termo.pdf", text: (textoMsg || "") + "\n\n(Anexe o PDF baixado.)" });
+        baixarPDF();
+        mostrarMsg("Anexe o PDF baixado na conversa do WhatsApp.", "aviso");
+        return false;
+      } catch (erro) {
+        if (erro && erro.name === "AbortError") {
+          mostrarMsg("Compartilhamento cancelado.", "aviso");
+          return false;
+        }
+      }
+    }
+
+    baixarPDF();
+    mostrarMsg("PDF baixado. Abrindo WhatsApp com os dados preenchidos.", "aviso");
+    setTimeout(function () { window.location.href = linkWhatsApp(); }, 450);
+    return false;
+  }
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    if (enviando) return;
+    mostrarMsg("");
+
+    const check = validarFormulario();
+    if (!check.ok) {
+      mostrarMsg(check.msg, "erro");
+      if (check.el) {
+        try {
+          check.el.focus();
+          check.el.scrollIntoView({ behavior: "smooth", block: "center" });
+        } catch (_) {}
+      }
       return;
     }
 
-    // Sem suporte a compartilhamento de arquivos, baixa o documento
-    // e abre a conversa para o usuário anexar o PDF manualmente.
-    pdf.save(nome);
-    msg.textContent = "Seu navegador não permite compartilhar o PDF diretamente. O arquivo foi baixado; abra o WhatsApp e anexe o PDF como Documento.";
-    window.location.href = linkWhatsApp;
+    setEnviando(true);
+    try {
+      pdf = gerarPDF();
+      const nomeAluno = val("aluno").replace(/[^a-zA-Z0-9_-]+/g, "-") || "aluno";
+      nome = "termo-" + nomeAluno + ".pdf";
+      const blob = pdf.output("blob");
+      if (!blob || blob.size < 100) throw new Error("PDF vazio ou inválido");
 
-  } catch (erro) {
-    console.error("Erro ao gerar/enviar termo:", erro);
-    msg.textContent = "Não foi possível gerar o PDF. Recarregue a página e tente novamente.";
+      try {
+        arquivo = new File([blob], nome, { type: "application/pdf", lastModified: Date.now() });
+      } catch (errFile) {
+        arquivo = blob;
+      }
+
+      textoMsg = montarMensagemPreenchida();
+      mostrarAcoes();
+      mostrarMsg("Abrindo compartilhamento… Escolha o WhatsApp e o contato.", "ok");
+      await compartilharPDF();
+    } catch (erro) {
+      console.error(erro);
+      mostrarMsg("Não foi possível gerar o PDF. Recarregue a página e tente novamente.", "erro");
+    } finally {
+      setEnviando(false);
+    }
+  });
+
+  if ($("#baixar")) {
+    $("#baixar").onclick = function () { baixarPDF(); };
   }
-});
-
-$("#zap").addEventListener("click", () => {
-  // Este link abre a conversa com a mensagem preenchida.
-  // O anexo deve ser selecionado pelo usuário no WhatsApp.
-});
-
-$("#baixar").onclick = () => { if (pdf && nome) pdf.save(nome); else $("#msg").textContent = "Preencha e envie o formulário para gerar o PDF."; };
+  if ($("#compartilhar")) {
+    $("#compartilhar").onclick = async function () {
+      if (!arquivo) {
+        mostrarMsg("Preencha e envie o formulário primeiro.", "erro");
+        return;
+      }
+      mostrarMsg("Abrindo o compartilhamento…");
+      await compartilharPDF();
+    };
+  }
+})();
 </script>
 </body>
 </html>
