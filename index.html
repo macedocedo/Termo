@@ -82,7 +82,7 @@
 <h2 id="tsig">Assinatura do(a) aluno(a)</h2>
 <canvas id="sig" width="640" height="150" aria-label="Área para assinar"></canvas>
 <button type="button" id="limpar" class="secondary">Limpar assinatura</button>
-<button class="primary" id="enviar" type="submit">Enviar termo pelo celular</button>
+<button class="primary" id="enviar" type="submit">Enviar PDF pelo WhatsApp</button>
 <p id="msg" role="status"></p>
 <a id="zap" class="primary baixar-original" target="_blank" rel="noopener" hidden>Abrir conversa no WhatsApp</a>
 <button type="button" id="baixar" class="secondary" hidden>Baixar o PDF</button>
@@ -180,71 +180,88 @@ function gerarPDF() {
   return doc;
 }
 
-form.addEventListener("submit", async e => {
+form.addEventListener("submit", e => {
   e.preventDefault();
+
   const msg = $("#msg");
+  const botao = $("#enviar");
+  msg.textContent = "";
+
+  // A validação HTML do formulário é mantida; esta parte valida campos adicionais.
   const cpf = $(menor ? "#cpfr" : "#cpf");
-  if (!menor && (!cpf.value || !$("#rg").value)) return msg.textContent = "Preencha o RG e o CPF do(a) aluno(a).";
-  if (cpf.value && !cpfValido(cpf.value)) { cpf.focus(); return msg.textContent = "CPF inválido. Confira os números."; }
-  if (!assinou) return msg.textContent = "Assine no quadro antes de enviar.";
-  if (!window.jspdf) return msg.textContent = "Não foi possível carregar o gerador de PDF. Confira a internet e recarregue.";
-
-  pdf = gerarPDF();
-  nome = "termo-" + $("#aluno").value.trim().replace(/\s+/g, "-") + ".pdf";
-  arquivo = new File([pdf.output("blob")], nome, { type: "application/pdf" });
-  const texto = `Olá, Mateus! Segue o termo preenchido de ${$("#aluno").value}.`;
-  $("#zap").href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`;
-  $("#baixar").hidden = false;
-  enviar();
-});
-
-// Compartilhamento do PDF: em celulares compatíveis, abre o menu nativo
-// para o usuário escolher WhatsApp. O navegador não permite selecionar
-// automaticamente um aplicativo ou enviar sem confirmação do usuário.
-async function enviar() {
-  const msg = $("#msg");
-  const texto = `Olá, Mateus! Segue o termo preenchido de ${$("#aluno").value}.`;
-  const dados = {
-    files: [arquivo],
-    title: nome,
-    text: texto
-  };
-
-  $("#zap").hidden = false;
-  $("#baixar").hidden = false;
-
-  // Compartilhamento de arquivos exige HTTPS (ou localhost) e suporte do aparelho.
-  const podeCompartilharArquivo =
-    !!navigator.share &&
-    !!navigator.canShare &&
-    navigator.canShare({ files: [arquivo] });
-
-  if (podeCompartilharArquivo) {
-    msg.textContent = "Selecione WhatsApp no menu de compartilhamento e escolha o contato Mateus.";
-    try {
-      await navigator.share(dados);
-      msg.textContent = "Menu de compartilhamento aberto. Confirme o envio no WhatsApp.";
-    } catch (erro) {
-      if (erro && erro.name === "AbortError") {
-        msg.textContent = "Compartilhamento cancelado. Você pode tentar novamente ou baixar o PDF.";
-      } else {
-        msg.textContent = "Não foi possível compartilhar automaticamente. Baixe o PDF e anexe-o na conversa do WhatsApp.";
-      }
-    }
+  if (!menor && (!cpf.value.trim() || !$("#rg").value.trim())) {
+    msg.textContent = "Preencha o RG e o CPF do(a) aluno(a).";
+    (!$("#rg").value.trim() ? $("#rg") : cpf).focus();
+    return;
+  }
+  if (cpf.value.trim() && !cpfValido(cpf.value)) {
+    cpf.focus();
+    msg.textContent = "CPF inválido. Confira os números.";
+    return;
+  }
+  if (!assinou) {
+    msg.textContent = "Assine no quadro antes de enviar.";
+    $("#sig").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  if (!window.jspdf) {
+    msg.textContent = "O gerador de PDF não carregou. Confira sua internet e recarregue a página.";
     return;
   }
 
-  // Alternativa para navegadores sem compartilhamento de arquivos.
-  pdf.save(nome);
-  msg.textContent = "PDF baixado. Abra o WhatsApp, toque no clipe ou +, escolha Documento e selecione o PDF baixado.";
-}
+  try {
+    pdf = gerarPDF();
+    nome = "termo-" + $("#aluno").value.trim().replace(/[^a-zA-Z0-9_-]+/g, "-") + ".pdf";
+    const blob = pdf.output("blob");
+    arquivo = new File([blob], nome, { type: "application/pdf" });
 
-$("#zap").onclick = e => {
-  // Esse link abre somente a conversa; não consegue anexar o PDF automaticamente.
-  // O PDF permanece disponível no botão "Baixar o PDF".
-};
+    const texto = `Olá, Mateus! Segue o termo preenchido de ${$("#aluno").value}.`;
+    const linkWhatsApp = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`;
+    $("#zap").href = linkWhatsApp;
+    $("#zap").hidden = false;
+    $("#baixar").hidden = false;
 
-$("#baixar").onclick = () => pdf.save(nome);
+    // IMPORTANTE: navigator.share é chamado diretamente durante o evento
+    // de envio do formulário, preservando a autorização do toque do usuário.
+    if (typeof navigator.share === "function" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [arquivo] })) {
+      msg.textContent = "Abrindo o compartilhamento do celular… Escolha WhatsApp e envie o documento.";
+      navigator.share({
+        files: [arquivo],
+        title: nome,
+        text: texto
+      }).then(() => {
+        msg.textContent = "Compartilhamento concluído. Verifique a conversa no WhatsApp para confirmar o envio.";
+      }).catch(erro => {
+        if (erro && erro.name === "AbortError") {
+          msg.textContent = "Compartilhamento cancelado. Use Baixar o PDF e anexe o documento na conversa.";
+        } else {
+          msg.textContent = "O celular recusou o compartilhamento. Baixe o PDF e anexe-o manualmente no WhatsApp.";
+          console.error("Erro ao compartilhar PDF:", erro);
+        }
+      });
+      return;
+    }
+
+    // Sem suporte a compartilhamento de arquivos, baixa o documento
+    // e abre a conversa para o usuário anexar o PDF manualmente.
+    pdf.save(nome);
+    msg.textContent = "Seu navegador não permite compartilhar o PDF diretamente. O arquivo foi baixado; abra o WhatsApp e anexe o PDF como Documento.";
+    window.location.href = linkWhatsApp;
+
+  } catch (erro) {
+    console.error("Erro ao gerar/enviar termo:", erro);
+    msg.textContent = "Não foi possível gerar o PDF. Recarregue a página e tente novamente.";
+  }
+});
+
+$("#zap").addEventListener("click", () => {
+  // Este link abre a conversa com a mensagem preenchida.
+  // O anexo deve ser selecionado pelo usuário no WhatsApp.
+});
+
+$("#baixar").onclick = () => { if (pdf && nome) pdf.save(nome); else $("#msg").textContent = "Preencha e envie o formulário para gerar o PDF."; };
 </script>
 </body>
 </html>
