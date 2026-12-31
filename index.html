@@ -92,7 +92,7 @@
 <p id="msg" role="status" aria-live="polite"></p>
 <a id="zap" class="primary baixar-original" target="_blank" rel="noopener" hidden>Abrir conversa no WhatsApp</a>
 <button type="button" id="baixar" class="secondary" hidden>Baixar o PDF</button>
-<button type="button" id="compartilhar" class="primary" hidden>Enviar também o PDF assinado</button>
+<button type="button" id="compartilhar" class="primary" hidden>Enviar o PDF novamente</button>
 <a class="secondary baixar-original" href="termo-original.pdf" download="termo-original.pdf">Baixar o termo original (PDF)</a>
 </form>
 </main>
@@ -403,19 +403,19 @@
         return true;
       } catch (erro) {
         if (erro && erro.name === "AbortError") {
-          mostrarMsg("Compartilhamento cancelado.", "aviso");
+          mostrarMsg("Envio cancelado. Toque em «Enviar o PDF novamente» ou «Baixar o PDF».", "aviso");
           return false;
         }
         console.warn("Share falhou:", erro && erro.name, erro);
       }
     }
 
-    baixarPDF();
-    mostrarMsg("PDF baixado. Abrindo WhatsApp — anexe o arquivo na conversa.", "aviso");
+    if (!baixarPDF()) return false;
+    mostrarMsg("PDF salvo em Downloads (" + nomeArquivo + "). No WhatsApp, toque no clipe, escolha Documento e anexe o arquivo.", "aviso");
     setTimeout(function () {
       try { window.location.href = linkWhatsApp(); }
       catch (e) { mostrarMsg("PDF baixado. Toque em «Abrir conversa no WhatsApp».", "aviso"); }
-    }, 500);
+    }, 1500);
     return false;
   }
 
@@ -448,9 +448,14 @@
     var zap = $("#zap");
     zap.href = linkWhatsApp();
     zap.hidden = false;
-    if (arquivo) mostrarAcoes();
-    mostrarMsg("Toque em enviar no WhatsApp para concluir.", "ok");
-    window.location.href = linkWhatsApp();
+    if (arquivo) {
+      mostrarAcoes();
+      mostrarMsg("Escolha o WhatsApp e o contato do instrutor.", "ok");
+      compartilharPDF();
+    } else {
+      mostrarMsg("Não foi possível gerar o PDF. Os dados serão enviados como texto.", "aviso");
+      window.location.href = linkWhatsApp();
+    }
   });
 
   if ($("#baixar")) $("#baixar").onclick = function () { baixarPDF(); };
