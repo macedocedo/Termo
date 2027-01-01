@@ -92,7 +92,7 @@
 <p id="msg" role="status" aria-live="polite"></p>
 <a id="zap" class="primary baixar-original" target="_blank" rel="noopener" hidden>Abrir conversa no WhatsApp</a>
 <button type="button" id="baixar" class="secondary" hidden>Baixar o PDF</button>
-<button type="button" id="compartilhar" class="primary" hidden>Enviar o PDF novamente</button>
+<button type="button" id="compartilhar" class="primary" hidden>Compartilhar PDF no WhatsApp</button>
 <a class="secondary baixar-original" href="termo-original.pdf" download="termo-original.pdf">Baixar o termo original (PDF)</a>
 </form>
 </main>
@@ -374,7 +374,7 @@
     var zap = $("#zap");
     if (zap) { zap.href = linkWhatsApp(); zap.hidden = false; }
     if ($("#baixar")) $("#baixar").hidden = false;
-    if ($("#compartilhar") && typeof navigator.share === "function") $("#compartilhar").hidden = false;
+    if ($("#compartilhar")) $("#compartilhar").hidden = false;
   }
 
   function criarArquivo(blob, name) {
@@ -394,28 +394,39 @@
   }
 
   async function compartilharPDF() {
-    if (!arquivo) { mostrarMsg("Gere o PDF primeiro.", "erro"); return false; }
+    if (!arquivo) {
+      mostrarMsg("Gere o PDF preenchendo o formulário primeiro.", "erro");
+      return false;
+    }
 
+    // O compartilhamento precisa acontecer diretamente após o toque do usuário.
     if (typeof navigator.share === "function" && podeCompartilharArquivo(arquivo)) {
       try {
-        await navigator.share({ files: [arquivo], title: nomeArquivo, text: textoMsg });
-        mostrarMsg("Enviado! Confira no WhatsApp o PDF de " + (val("aluno") || "aluno(a)") + ".", "ok");
+        await navigator.share({
+          files: [arquivo],
+          title: nomeArquivo,
+          text: textoMsg
+        });
+        mostrarMsg("Compartilhamento aberto. Selecione WhatsApp e depois o contato.", "ok");
         return true;
       } catch (erro) {
         if (erro && erro.name === "AbortError") {
-          mostrarMsg("Envio cancelado. Toque em «Enviar o PDF novamente» ou «Baixar o PDF».", "aviso");
+          mostrarMsg("Compartilhamento cancelado. Toque em «Compartilhar PDF» para tentar novamente.", "aviso");
           return false;
         }
         console.warn("Share falhou:", erro && erro.name, erro);
       }
     }
 
-    if (!baixarPDF()) return false;
-    mostrarMsg("PDF salvo em Downloads (" + nomeArquivo + "). No WhatsApp, toque no clipe, escolha Documento e anexe o arquivo.", "aviso");
-    setTimeout(function () {
-      try { window.location.href = linkWhatsApp(); }
-      catch (e) { mostrarMsg("PDF baixado. Toque em «Abrir conversa no WhatsApp».", "aviso"); }
-    }, 1500);
+    // Navegadores sem suporte a compartilhar arquivos: baixa o PDF e oferece a conversa.
+    if (baixarPDF()) {
+      mostrarMsg("PDF baixado. Agora toque em «Abrir conversa no WhatsApp» e anexe o PDF pelo clipe (Documento).", "aviso");
+      var zap = $("#zap");
+      if (zap) {
+        zap.href = linkWhatsApp();
+        zap.hidden = false;
+      }
+    }
     return false;
   }
 
@@ -450,8 +461,7 @@
     zap.hidden = false;
     if (arquivo) {
       mostrarAcoes();
-      mostrarMsg("Escolha o WhatsApp e o contato do instrutor.", "ok");
-      compartilharPDF();
+      mostrarMsg("Termo pronto! Toque em «Compartilhar PDF» e escolha WhatsApp na lista de aplicativos.", "ok");
     } else {
       mostrarMsg("Não foi possível gerar o PDF. Os dados serão enviados como texto.", "aviso");
       window.location.href = linkWhatsApp();
@@ -462,7 +472,7 @@
   if ($("#compartilhar")) {
     $("#compartilhar").onclick = async function () {
       if (!arquivo) { mostrarMsg("Preencha e envie o formulário primeiro.", "erro"); return; }
-      mostrarMsg("Abrindo compartilhamento…");
+      mostrarMsg("Preparando o compartilhamento…");
       try { await compartilharPDF(); }
       catch (err) { mostrarMsg("Falha ao compartilhar. Use «Baixar o PDF».", "erro"); }
     };
